@@ -1,0 +1,54 @@
+{
+  "name": "victory-build-launcher",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Desktop launcher that clones, configures, builds and runs VIctory-style compatibility layers",
+  "main": "build/main.cjs",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "start:bun": "bun server.js",
+    "app": "electron .",
+    "build:exe": "electron-builder --win --x64",
+    "build:dir": "electron-builder --win --x64 --dir"
+  },
+  "build": {
+    "appId": "app.victory.buildlauncher",
+    "productName": "Victory Build Launcher",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "build/main.cjs",
+      "server.js",
+      "public/**/*",
+      "package.json"
+    ],
+    "extraMetadata": {
+      "main": "build/main.cjs"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "signAndEditExecutable": false
+    },
+    "portable": {
+      "artifactName": "Victory-Build-Launcher-${version}.exe"
+    }
+  },
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.0.0"
+  },
+  "allowScripts": {
+    "electron@33.4.11": true
+  }
+}

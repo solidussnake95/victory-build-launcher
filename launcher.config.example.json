@@ -1,0 +1,37 @@
+{
+  "profileId": "belobug-amd",
+  "engine": "victory",
+  "repoUrl": "https://github.com/Belobug/VIctory-Belobug-AMD.git",
+  "branch": "a-publier",
+  "repoDir": "",
+  "binary": "",
+  "gameDir": "",
+  "gameExe": "",
+  "fidelityfxDir": "",
+  "cacheDir": "",
+  "dataDir": "",
+  "build": {
+    "profile": "diag",
+    "features": "diagnostics",
+    "package": "victory",
+    "locked": true,
+    "jobs": ""
+  },
+  "run": {
+    "build": "diag",
+    "mode": "script",
+    "safe": false,
+    "rayTracing": false,
+    "fullscreen": false,
+    "fsr4k": "",
+    "console": "",
+    "flags": [],
+    "values": {
+      "VICTORY_OUTPUT": "",
+      "VICTORY_FRAME_INTERVAL_MS": "",
+      "VICTORY_AMBIENT_SETTLE": "",
+      "VICTORY_D3D12_DRED": ""
+    },
+    "envText": ""
+  }
+}

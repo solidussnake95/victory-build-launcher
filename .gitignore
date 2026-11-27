@@ -1,0 +1,24 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+out/
+
+# Local launcher state: machine-specific paths, clones, temp scripts
+launcher.config.json
+projects/
+tmp/
+*.log
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Perch / agent scratch
+.perch/
+.cloud-attachments/
+.freebuff/
