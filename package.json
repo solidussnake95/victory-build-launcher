@@ -1,6 +1,6 @@
 {
   "name": "victory-build-launcher",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "Desktop launcher that clones, configures, builds and runs VIctory-style compatibility layers",
   "author": "solidussnake95",
