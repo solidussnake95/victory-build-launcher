@@ -723,7 +723,7 @@ function renderProjects(data) {
             <div class="actions">
               <button class="btn small" data-build="${esc(project.repo)}">Build</button>
               <a class="btn ghost small" href="${esc(project.url)}" target="_blank" rel="noreferrer">GitHub</a>
-              ${project.localClonePath ? `<button class="btn ghost small danger" data-remove-copy="${esc(project.localClonePath)}" data-name="${esc(project.repo.split("/")[1])}">Remove copy</button>` : ""}
+              ${project.localClonePath && !project.current ? `<button class="btn ghost small danger" data-remove-copy="${esc(project.localClonePath)}" data-name="${esc(project.repo.split("/")[1])}">Remove copy</button>` : ""}
             </div>
           </div>
         </article>`;
