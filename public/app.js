@@ -422,7 +422,7 @@ async function loadInstalled() {
 function renderInstalled(copies) {
   const list = $("#installedList");
   if (!copies.length) {
-    list.innerHTML = '<p class="muted">No clone here yet — pick a project below and press Build.</p>';
+    list.innerHTML = '<p class="muted">No clone here yet — pick a project below and press Build, or register a build you already have with “Install my own copy”.</p>';
     return;
   }
   list.innerHTML = copies
@@ -439,12 +439,42 @@ function renderInstalled(copies) {
         <div class="installed-tags">
           <span class="tag ${copy.built?.length ? "ok" : ""}">${esc(built)}</span>
           <span class="tag">${copy.engine === "xcl" ? "XCL" : "VIctory"}</span>
+          ${copy.extra ? '<span class="tag">registered</span>' : ""}
           ${copy.current ? '<span class="tag ok">current</span>' : `<button class="btn ghost small" data-switch="${esc(copy.dir)}">Switch</button>`}
+          ${copy.extra && !copy.current ? `<button class="btn ghost small" data-unregister="${esc(copy.dir)}" data-name="${esc(copy.name)}">Forget</button>` : ""}
           <button class="btn ghost small danger" data-remove="${esc(copy.dir)}" data-name="${esc(copy.name)}">Remove</button>
         </div>
       </div>`;
     })
     .join("");
+}
+
+async function registerCopy() {
+  try {
+    const picked = await api("/api/browse", { kind: "folder", initial: "" });
+    if (!picked?.path) return;
+    const res = await api("/api/register-copy", { dir: picked.path });
+    renderInstalled(res.copies || []);
+    note(`Registered ${picked.path} as an installed copy (${res.engine === "xcl" ? "XCL" : "VIctory"}). Switch to it to use it.`);
+    loadChecks(true);
+  } catch (err) {
+    note(`⚠ ${err.message}`, "err");
+  }
+}
+
+async function forgetCopy(dir, name) {
+  const label = name || dir;
+  const ok = window.confirm(
+    `Forget ${label}?\n\n${dir}\n\nThe folder and its builds stay on disk; it just stops appearing in this list.`
+  );
+  if (!ok) return;
+  try {
+    const res = await api("/api/unregister-copy", { dir });
+    renderInstalled(res.copies || []);
+    note(`Forgot ${label}. The folder is still on disk.`);
+  } catch (err) {
+    note(`⚠ ${err.message}`, "err");
+  }
 }
 
 async function removeCopy(dir, name) {
@@ -624,8 +654,11 @@ function renderProjects(data) {
     `${shown.length} of ${data.projects.length} projects`,
     data.tracker ? "progress from PortWatch" : "PortWatch metrics unavailable",
     data.githubLive ? "GitHub live" : "GitHub unavailable",
+    data.trackerUpdated ? `site updated ${relTime(new Date(data.trackerUpdated).toISOString())}` : "",
     `checked ${relTime(new Date(data.checkedAt).toISOString())}`
-  ].join(" · ");
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   if (!shown.length) {
     list.innerHTML = '<div class="check skeleton">No project matches this filter.</div>';
@@ -850,11 +883,17 @@ function bindUI() {
   });
 
   $("#refreshInstalledBtn").addEventListener("click", () => loadInstalled());
+  $("#registerCopyBtn").addEventListener("click", () => registerCopy());
 
   $("#installedList").addEventListener("click", (event) => {
     const remove = event.target.closest("[data-remove]");
     if (remove) {
       removeCopy(remove.dataset.remove, remove.dataset.name);
+      return;
+    }
+    const forget = event.target.closest("[data-unregister]");
+    if (forget) {
+      forgetCopy(forget.dataset.unregister, forget.dataset.name);
       return;
     }
     const button = event.target.closest("[data-switch]");
@@ -1115,4 +1154,15 @@ function connectEvents() {
   setInterval(() => {
     if (!document.hidden) checkUpdates(false);
   }, 10 * 60 * 1000);
+
+  // Keep the project list in step with PortWatch. The server revalidates the
+  // tracker with an ETag, so an unchanged site costs a 304, not a download.
+  setInterval(() => {
+    if (!document.hidden) loadProjects(false);
+  }, 60 * 1000);
+
+  // Coming back to the window should not show a stale list.
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) loadProjects(false);
+  });
 })();

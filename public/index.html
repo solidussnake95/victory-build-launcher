@@ -44,9 +44,12 @@
       <div class="card" id="installedCard">
         <div class="card-head">
           <h3>Installed copies</h3>
-          <button class="btn ghost small" id="refreshInstalledBtn">Refresh</button>
+          <div class="card-head-actions">
+            <button class="btn ghost small" id="registerCopyBtn">Install my own copy…</button>
+            <button class="btn ghost small" id="refreshInstalledBtn">Refresh</button>
+          </div>
         </div>
-        <p class="hint" style="margin-top:-4px">The clones on this PC. Switch to one and Run uses it immediately — no rebuild needed if it is already built. <strong>Remove</strong> deletes that folder from disk, builds included; the copy in use has to be switched away from first.</p>
+        <p class="hint" style="margin-top:-4px">The clones on this PC. Switch to one and Run uses it immediately — no rebuild needed if it is already built. <strong>Install my own copy</strong> registers a build that already sits on disk (a private copy, or one you built elsewhere) so it appears here and can be switched to. <strong>Remove</strong> deletes that folder from disk, builds included; the copy in use has to be switched away from first.</p>
         <div class="installed-list" id="installedList">
           <p class="muted">—</p>
         </div>
@@ -412,7 +415,7 @@
             <label>Window</label>
             <label class="check-inline"><input type="checkbox" id="runFullscreen" /> Fullscreen (borderless)</label>
             <button class="btn ghost small" id="applyFullscreenBtn" style="margin-top:8px">Apply now</button>
-            <p class="hint">The layer has no fullscreen switch: the launcher turns its window into borderless fullscreen once it appears. “Apply now” does it to a window already open and writes what it found to <code>tmp\borderless.log</code>.</p>
+            <p class="hint">Neither layer has a fullscreen switch: the launcher turns the game window into borderless fullscreen once it appears, for VIctory and XCL alike. “Apply now” does it to a window already open and writes what it found to <code>tmp\borderless.log</code>.</p>
           </div>
         </div>
 
@@ -425,7 +428,7 @@
           <button class="btn danger" id="stopRunBtn">Stop</button>
         </div>
 
-        <p class="hint hidden" id="xclRunNote">XCL runs the whole game folder with <code>xcl.exe run</code>. Its switches are <code>XCL_*</code> variables in Setup.</p>
+        <p class="hint hidden" id="xclRunNote">XCL runs the whole game folder with <code>xcl.exe run</code>. Its switches are <code>XCL_*</code> variables in Setup. Borderless fullscreen works here too: the helper watches for the <code>xcl</code> window and the title's own.</p>
       </div>
 
       <details class="adv victory-only">

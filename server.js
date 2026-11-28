@@ -87,6 +87,9 @@ const DEFAULT_CONFIG = {
   fidelityfxDir: "",
   cacheDir: "",
   dataDir: "",
+  // Folders the user registered by hand ("Install my own copy"), so a build that
+  // lives outside projects\ still shows up in Installed copies.
+  extraCopies: [],
   build: { profile: "diag", features: "diagnostics", package: "victory", locked: true, jobs: "" },
   run: {
     build: "diag",
@@ -120,6 +123,8 @@ function loadConfig() {
     if (stored[key] === undefined) continue;
     if (key === "build" || key === "run") {
       cfg[key] = { ...cfg[key], ...stored[key], values: { ...cfg[key].values, ...(stored[key].values || {}) } };
+    } else if (Array.isArray(cfg[key])) {
+      if (Array.isArray(stored[key])) cfg[key] = stored[key].filter((item) => typeof item === "string");
     } else if (typeof stored[key] === "string" || typeof stored[key] === "boolean") {
       cfg[key] = stored[key];
     }
@@ -193,6 +198,9 @@ function applyConfig(incoming) {
     if (typeof incoming[key] === "string") cfg[key] = normalizePath(incoming[key]);
   }
   if (["victory", "xcl"].includes(incoming.engine)) cfg.engine = incoming.engine;
+  if (Array.isArray(incoming.extraCopies)) {
+    cfg.extraCopies = incoming.extraCopies.filter((item) => typeof item === "string");
+  }
   if (incoming.build && typeof incoming.build === "object") {
     const b = incoming.build;
     cfg.build = {
@@ -541,13 +549,26 @@ async function installedCopies() {
     entries = [];
   }
   const dirs = entries.filter((entry) => entry.isDirectory()).map((entry) => path.join(root, entry.name));
+  // Folders the user registered by hand, wherever they live on disk.
+  for (const extra of cfg.extraCopies || []) {
+    const abs = path.resolve(extra);
+    if (!dirs.some((dir) => path.resolve(dir).toLowerCase() === abs.toLowerCase())) dirs.push(abs);
+  }
   if (cfg.repoDir && fs.existsSync(cfg.repoDir) && !dirs.some((dir) => path.resolve(dir).toLowerCase() === path.resolve(cfg.repoDir).toLowerCase())) {
     dirs.push(cfg.repoDir);
   }
 
   const out = [];
+  const extras = new Set((cfg.extraCopies || []).map((item) => path.resolve(item).toLowerCase()));
   for (const dir of dirs) {
-    if (!fs.existsSync(path.join(dir, ".git"))) continue;
+    const isExtra = extras.has(path.resolve(dir).toLowerCase());
+    // A registered folder does not have to be a git clone: a private build
+    // copied from elsewhere still counts if it looks like a project.
+    if (!fs.existsSync(path.join(dir, ".git"))) {
+      const looksLikeProject =
+        fs.existsSync(path.join(dir, "Cargo.toml")) || buildInfo(dir).release?.exists || buildInfo(dir).diag?.exists;
+      if (!isExtra || !looksLikeProject) continue;
+    }
     const item = {
       name: path.basename(dir),
       dir,
@@ -558,6 +579,7 @@ async function installedCopies() {
       remote: null,
       engine: detectEngine(dir),
       built: [],
+      extra: isExtra,
       current: path.resolve(dir).toLowerCase() === path.resolve(cfg.repoDir || "").toLowerCase()
     };
     try {
@@ -569,7 +591,10 @@ async function installedCopies() {
       item.date = date || null;
       item.remote = (await git(dir, ["remote", "get-url", "origin"])) || null;
     } catch (err) {
-      item.error = String(err.message || err);
+      // A registered folder with no git history is fine; anything else is not.
+      if (!isExtra) {
+        item.error = String(err.message || err);
+      }
     }
     const builds = buildInfo(dir);
     item.built = ["diag", "release", "dev"].filter((key) => builds[key]?.exists);
@@ -1061,9 +1086,12 @@ function xclRunPlan() {
 // The layer creates an ordinary WS_OVERLAPPEDWINDOW and has no fullscreen
 // switch, so the launcher waits for that window and makes it borderless on the
 // monitor through Win32. Nothing touches the layer's files.
-function borderlessScript(gameExe) {
+function borderlessScript(gameExe, engine) {
   const game = gameExe ? String(gameExe).split(/[\\/]/).pop().replace(/\.exe$/i, "") : "";
   const log = path.join(TMP, "borderless.log");
+  // Which process owns the window. VIctory draws it itself; XCL runs the title
+  // and the title's own process can own it, so both names are watched.
+  const base = engine === "xcl" ? ["xcl"] : ["victory"];
   return [
     "$ErrorActionPreference = 'SilentlyContinue'",
     `$log = ${psQuote(log)}`,
@@ -1098,10 +1126,9 @@ function borderlessScript(gameExe) {
     "  }",
     "}",
     "'@",
-    "$names = @('victory')",
+    `$names = @(${base.map((n) => `'${n}'`).join(", ")})`,
     `$game = ${psQuote(game)}`,
-    "if ($game -ne '') { $names += $game.ToLower() }",
-    "Write-Log (\"waiting for a window of: \" + ($names -join ', '))",
+    "if ($game -ne '') { $names += $game.ToLower() }",    "Write-Log (\"waiting for a window of: \" + ($names -join ', '))",
     "$applied = 0",
     "$misses = 0",
     "$clean = 0",
@@ -1169,7 +1196,7 @@ function applyBorderlessFullscreen() {
     fs.mkdirSync(TMP, { recursive: true });
     const file = path.join(TMP, `borderless-${Date.now()}.ps1`);
     // A BOM keeps Windows PowerShell 5.1 reading it as UTF-8.
-    fs.writeFileSync(file, "\uFEFF" + borderlessScript(cfg.gameExe), "utf8");
+    fs.writeFileSync(file, "\uFEFF" + borderlessScript(cfg.gameExe, cfg.engine), "utf8");
     // No `detached`: a detached powershell.exe on Windows starts without a
     // console and exits at once without running the script at all.
     spawn("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", file], {
@@ -1471,7 +1498,16 @@ const MILESTONES = [
   { key: "playable", label: "Playable" }
 ];
 
-let trackerCache = { at: 0, map: null };
+const TRACKER_URL = "https://portwatch-vi.xyz/data/tracker.json";
+// The site is the source of truth, so it is revalidated every minute. It serves
+// an ETag, so an unchanged tracker costs a 304 and no body.
+const TRACKER_TTL = 60 * 1000;
+// Unauthenticated GitHub allows 60 requests an hour and this asks for 8 repos,
+// so it cannot be polled at the same rate as the tracker.
+const GITHUB_TTL = 15 * 60 * 1000;
+
+let trackerCache = { at: 0, map: null, etag: null, updated: null };
+let githubCache = { at: 0, map: new Map() };
 let projectsCache = { at: 0, data: null };
 const readmeCache = new Map();
 
@@ -1583,18 +1619,52 @@ async function fetchJson(url, timeoutMs = 12000) {
 }
 
 async function loadTracker() {
-  if (trackerCache.map && Date.now() - trackerCache.at < 30 * 60 * 1000) return trackerCache.map;
+  if (trackerCache.map && Date.now() - trackerCache.at < TRACKER_TTL) return trackerCache.map;
   try {
-    const data = await fetchJson("https://portwatch-vi.xyz/data/tracker.json");
+    const headers = { "user-agent": "victory-build-launcher", accept: "application/json" };
+    if (trackerCache.etag) headers["if-none-match"] = trackerCache.etag;
+    const res = await fetch(TRACKER_URL, { headers, signal: AbortSignal.timeout(12000) });
+
+    // 304: the site has not published anything new since the last read.
+    if (res.status === 304) {
+      trackerCache = { ...trackerCache, at: Date.now() };
+      return trackerCache.map;
+    }
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+    const data = await res.json();
     const map = new Map();
     for (const effort of data.efforts || []) {
       if (effort.repo) map.set(effort.repo.toLowerCase(), effort);
     }
-    trackerCache = { at: Date.now(), map };
+    trackerCache = {
+      at: Date.now(),
+      map,
+      etag: res.headers.get("etag") || trackerCache.etag,
+      updated: data.updated || null
+    };
     return map;
   } catch {
-    return null;
+    // A failed revalidation keeps the last good map instead of blanking the UI.
+    return trackerCache.map || null;
   }
+}
+
+async function loadGithub() {
+  if (githubCache.map.size && Date.now() - githubCache.at < GITHUB_TTL) return githubCache.map;
+  const results = await Promise.allSettled(
+    PROJECT_REGISTRY.map((entry) => fetchJson(`https://api.github.com/repos/${entry.repo}`))
+  );
+  const map = new Map();
+  results.forEach((result, index) => {
+    if (result.status === "fulfilled") map.set(PROJECT_REGISTRY[index].repo, result.value);
+  });
+  // Keep the previous values for repos that failed this round (rate limit, 404).
+  if (map.size === 0 && githubCache.map.size) return githubCache.map;
+  const merged = new Map(githubCache.map);
+  for (const [repo, value] of map) merged.set(repo, value);
+  githubCache = { at: Date.now(), map: merged };
+  return merged;
 }
 
 function normalizeRepoUrl(value) {
@@ -1602,18 +1672,12 @@ function normalizeRepoUrl(value) {
 }
 
 async function loadProjects(force) {
-  if (!force && projectsCache.data && Date.now() - projectsCache.at < 15 * 60 * 1000) {
+  if (!force && projectsCache.data && Date.now() - projectsCache.at < TRACKER_TTL) {
     return projectsCache.data;
   }
 
   const tracker = await loadTracker();
-  const githubResults = await Promise.allSettled(
-    PROJECT_REGISTRY.map((entry) => fetchJson(`https://api.github.com/repos/${entry.repo}`))
-  );
-  const github = new Map();
-  githubResults.forEach((result, index) => {
-    if (result.status === "fulfilled") github.set(PROJECT_REGISTRY[index].repo, result.value);
-  });
+  const github = await loadGithub();
 
   const currentRepo = normalizeRepoUrl(cfg.repoUrl);
 
@@ -1676,6 +1740,7 @@ async function loadProjects(force) {
   const data = {
     checkedAt: Date.now(),
     tracker: Boolean(tracker),
+    trackerUpdated: trackerCache.updated || null,
     githubLive: github.size > 0,
     milestones: MILESTONES,
     projects
@@ -1861,11 +1926,57 @@ const server = createServer(async (req, res) => {
       return json(res, 200, { copies: await installedCopies(), current: cfg.repoDir });
     }
 
+    // Register a build that already sits on disk, so a private copy outside
+    // projects\ can be switched to and run without cloning anything.
+    if (pathname === "/api/register-copy" && req.method === "POST") {
+      const body = await readBody(req);
+      const dir = normalizePath(body.dir || "");
+      if (!dir) throw new HttpError(400, "No folder given.");
+      const abs = path.resolve(dir);
+      if (!fs.existsSync(abs) || !fs.statSync(abs).isDirectory()) {
+        throw new HttpError(400, `Folder not found: ${abs}`);
+      }
+      const builds = buildInfo(abs);
+      const looksLikeProject =
+        fs.existsSync(path.join(abs, "Cargo.toml")) ||
+        fs.existsSync(path.join(abs, ".git")) ||
+        builds.release?.exists ||
+        builds.diag?.exists;
+      if (!looksLikeProject) {
+        throw new HttpError(400, "That folder holds no Cargo.toml, no .git and no built layer — it does not look like a project.");
+      }
+      const engine = detectEngine(abs);
+      if (engine) cfg.engine = engine;
+      if (!(cfg.extraCopies || []).some((item) => path.resolve(item).toLowerCase() === abs.toLowerCase())) {
+        cfg.extraCopies = [...(cfg.extraCopies || []), abs];
+      }
+      saveConfig();
+      pushLine("system", `registered ${abs} as an installed copy (${cfg.engine})`);
+      return json(res, 200, { dir: abs, engine: cfg.engine, copies: await installedCopies() });
+    }
+
+    if (pathname === "/api/unregister-copy" && req.method === "POST") {
+      const body = await readBody(req);
+      const dir = normalizePath(body.dir || "");
+      if (!dir) throw new HttpError(400, "No folder given.");
+      const abs = path.resolve(dir);
+      if (cfg.repoDir && path.resolve(cfg.repoDir).toLowerCase() === abs.toLowerCase()) {
+        throw new HttpError(409, "This is the copy in use. Switch to another copy first, then forget it.");
+      }
+      cfg.extraCopies = (cfg.extraCopies || []).filter((item) => path.resolve(item).toLowerCase() !== abs.toLowerCase());
+      saveConfig();
+      pushLine("system", `forgot ${abs} (the folder itself was left on disk)`);
+      return json(res, 200, { dir: abs, copies: await installedCopies() });
+    }
+
     if (pathname === "/api/switch" && req.method === "POST") {
       const body = await readBody(req);
       const dir = normalizePath(body.dir || "");
       if (!dir || !fs.existsSync(dir)) throw new HttpError(400, `Folder not found: ${dir}`);
-      if (!fs.existsSync(path.join(dir, ".git"))) throw new HttpError(400, "That folder is not a git clone.");
+      const registered = (cfg.extraCopies || []).some((item) => path.resolve(item).toLowerCase() === path.resolve(dir).toLowerCase());
+      if (!fs.existsSync(path.join(dir, ".git")) && !registered) {
+        throw new HttpError(400, "That folder is not a git clone. Register it first with “Install my own copy”.");
+      }
       cfg.repoDir = dir;
       cfg.profileId = "custom";
       cfg.binary = "";
@@ -1910,7 +2021,6 @@ const server = createServer(async (req, res) => {
     }
 
     if (pathname === "/api/borderless" && req.method === "POST") {
-      if (cfg.engine === "xcl") throw new HttpError(400, "The window helper targets the VIctory window; XCL shows the game's own.");
       const file = applyBorderlessFullscreen();
       pushLine("system", `borderless helper started; it writes what it does to ${path.join("tmp", "borderless.log")}`);
       return json(res, 200, { ok: Boolean(file), log: path.join(TMP, "borderless.log") });
@@ -2202,8 +2312,8 @@ const server = createServer(async (req, res) => {
       if (kind === "run") {
         const plan = runPlan();
         const job = startJob({ kind: "run", label: "Launching the game", command: plan, cwd: plan.cwd });
-        if (cfg.run.fullscreen && cfg.engine !== "xcl") {
-          pushLine("system", "borderless fullscreen requested: waiting for the victory window to appear…");
+        if (cfg.run.fullscreen) {
+          pushLine("system", `borderless fullscreen requested: waiting for the ${cfg.engine === "xcl" ? "xcl" : "victory"} window to appear…`);
           applyBorderlessFullscreen();
         }
         return json(res, 200, { job });

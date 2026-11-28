@@ -161,6 +161,7 @@ code, pre, input[dir="ltr"], .mono {
 .card h3 { margin: 0 0 12px; font-size: 14px; color: #cbd6e2; }
 .card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; flex-wrap: wrap; }
 .card-head h3 { margin: 0; }
+.card-head-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 
 .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-start; }
 .field { display: flex; flex-direction: column; gap: 6px; min-width: 190px; margin-bottom: 12px; }
