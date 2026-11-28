@@ -753,7 +753,15 @@ function applyEngineUI() {
   const engine = $("#engine")?.value || "victory";
   const isXcl = engine === "xcl";
 
-  for (const el of $$(".victory-only")) el.classList.toggle("hidden", isXcl);
+  for (const el of $$(".victory-only")) {
+    // The custom-size field hides on its own whenever Resolution is a preset, so
+    // this must not un-hide it — only close it for XCL.
+    if (el.id === "runOutputWrap") {
+      if (isXcl) el.classList.add("hidden");
+      continue;
+    }
+    el.classList.toggle("hidden", isXcl);
+  }
   for (const id of ["#buildNote", "#xclRunNote", "#xclConfigNote"]) {
     const el = $(id);
     if (el) el.classList.toggle("hidden", !isXcl);
