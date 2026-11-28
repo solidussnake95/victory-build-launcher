@@ -49,7 +49,7 @@
             <button class="btn ghost small" id="refreshInstalledBtn">Refresh</button>
           </div>
         </div>
-        <p class="hint" style="margin-top:-4px">The clones on this PC. Switch to one and Run uses it immediately — no rebuild needed if it is already built. <strong>Install my own copy</strong> registers a build that already sits on disk (a private copy, or one you built elsewhere) so it appears here and can be switched to. <strong>Remove</strong> deletes that folder from disk, builds included; the copy in use has to be switched away from first.</p>
+        <p class="hint tight">The clones on this PC. Switch to one and Run uses it immediately — no rebuild needed if it is already built. <strong>Install my own copy</strong> registers a build that already sits on disk (a private copy, or one you built elsewhere) so it appears here and can be switched to. <strong>Remove</strong> deletes that folder from disk, builds included; the copy in use has to be switched away from first.</p>
         <div class="installed-list" id="installedList">
           <p class="muted">—</p>
         </div>
@@ -305,7 +305,7 @@
             <label for="shaderPath">Shader archives (optional)</label>
             <input id="shaderPath" type="text" dir="ltr" placeholder="defaults to the game folder" />
           </div>
-          <div class="field small" style="justify-content:flex-end">
+          <div class="field small end">
             <button class="btn ghost" id="shadersBtn">Prepare shaders</button>
           </div>
         </div>
@@ -323,18 +323,77 @@
       </div>
 
       <div class="launch-bar">
-        <div class="launch-text">
-          <span class="launch-label">Launch</span>
-          <p class="hint">The folder, executable and options below all apply to this launch. The log is at the bottom of the window.</p>
+        <div class="launch-top">
+          <div class="launch-text">
+            <span class="launch-label">Launch</span>
+            <p class="hint">These options and the game folder below apply to this launch. The log is at the bottom of the window.</p>
+          </div>
+          <div class="actions launch-actions">
+            <button class="btn primary launch" id="runBtn">▶ Launch game</button>
+            <button class="btn danger" id="stopRunBtn">Stop</button>
+          </div>
         </div>
-        <div class="actions launch-actions">
-          <button class="btn primary launch" id="runBtn">▶ Launch game</button>
-          <button class="btn danger" id="stopRunBtn">Stop</button>
+
+        <div class="launch-quick">
+          <div class="field">
+            <label for="runBuild">Build used</label>
+            <select id="runBuild">
+              <option value="diag">diag</option>
+              <option value="release">release</option>
+            </select>
+          </div>
+          <div class="field victory-only">
+            <label for="runConsole">Console profile</label>
+            <select id="runConsole">
+              <option value="">Default (Series X)</option>
+              <option value="series-s">series-s — 1080p, faster</option>
+              <option value="series-x">series-x</option>
+            </select>
+          </div>
+          <div class="field victory-only">
+            <label for="runMode">Launch mode</label>
+            <select id="runMode">
+              <option value="script">play.ps1 (recommended)</option>
+              <option value="direct">victory run directly</option>
+            </select>
+          </div>
+          <div class="field victory-only">
+            <label for="runResolution">Resolution</label>
+            <select id="runResolution">
+              <option value="">Auto — the title decides</option>
+              <option value="1920x1080">1920 × 1080</option>
+              <option value="2560x1440">2560 × 1440</option>
+              <option value="3840x2160">3840 × 2160</option>
+              <option value="custom">Custom…</option>
+            </select>
+          </div>
+          <div class="field victory-only hidden" id="runOutputWrap">
+            <label for="runOutput">Custom size <em>WxH</em></label>
+            <input id="runOutput" type="text" dir="ltr" placeholder="2560x1440" />
+          </div>
+          <div class="field victory-only">
+            <label for="runFsr">FSR 4.1.2 at 4K</label>
+            <select id="runFsr">
+              <option value="">Off</option>
+              <option value="quality">quality</option>
+              <option value="balanced">balanced</option>
+              <option value="performance">performance</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Window</label>
+            <label class="check-inline"><input type="checkbox" id="runFullscreen" /> Fullscreen (borderless)</label>
+            <button class="btn ghost small" id="applyFullscreenBtn">Apply now</button>
+          </div>
         </div>
+
+        <p class="hint" id="upscalerNote"></p>
+
+        <p class="hint launch-note">Neither layer has a fullscreen switch: the launcher turns the game window into borderless fullscreen once it appears, for VIctory and XCL alike. “Apply now” does it to a window already open and writes what it found to <code>tmp\borderless.log</code>.</p>
       </div>
 
       <details class="adv victory-only" open>
-        <summary>Extra launch options (VIctory switches, FSR, resolution)</summary>
+        <summary>Extra launch options (VIctory switches, frame pacing, DRED)</summary>
 
         <div class="switches">
           <label class="switch"><input type="checkbox" id="runSafe" /><span>Safe mode <em>(-Safe)</em></span></label>
@@ -355,15 +414,6 @@
         </div>
 
         <div class="row">
-          <div class="field">
-            <label for="runFsr">FSR 4.1.2 at 4K</label>
-            <select id="runFsr">
-              <option value="">Off</option>
-              <option value="quality">quality</option>
-              <option value="balanced">balanced</option>
-              <option value="performance">performance</option>
-            </select>
-          </div>
           <div class="field grow">
             <label for="runFrame">Frame interval in ms</label>
             <input id="runFrame" type="text" dir="ltr" placeholder="16.667" />
@@ -379,11 +429,21 @@
               <option value="light">light</option>
               <option value="1">1</option>
             </select>
+            <p class="hint">
+              Direct3D 12 crash diagnostics (Device Removed Extended Data). When the GPU device drops out, a layer built with
+              diagnostics can report which command caused it. <strong>Default</strong> sends nothing, <strong>light</strong> costs
+              almost nothing, <strong>1</strong> collects the fullest report. Leave it at Default unless you are chasing a crash.
+            </p>
           </div>
         </div>
       </details>
 
       <div class="card">
+        <div class="card-head">
+          <h3>Game</h3>
+          <span class="hint">Your own copy of the title — this launcher ships no game files.</span>
+        </div>
+
         <div class="field">
           <label for="gameDir">Game folder</label>
           <div class="with-button">
@@ -392,6 +452,7 @@
             <button class="btn ghost" id="openGameBtn">Open</button>
           </div>
         </div>
+
         <div class="field">
           <label for="gameExe">Game executable <span class="muted">(optional — found for you)</span></label>
           <div class="with-button">
@@ -400,61 +461,18 @@
           </div>
           <select id="gameExeSelect" class="suggest hidden"></select>
         </div>
+      </div>
 
-        <div class="row">
-          <div class="field">
-            <label for="runBuild">Build used</label>
-            <select id="runBuild">
-              <option value="diag">diag</option>
-              <option value="release">release</option>
-            </select>
-          </div>
-          <div class="field grow victory-only">
-            <label for="runMode">Launch mode</label>
-            <select id="runMode">
-              <option value="script">play.ps1 (recommended)</option>
-              <option value="direct">victory run directly</option>
-            </select>
-          </div>
-          <div class="field victory-only">
-            <label for="runConsole">Console profile</label>
-            <select id="runConsole">
-              <option value="">Default (Series X)</option>
-              <option value="series-s">series-s — 1080p, faster</option>
-              <option value="series-x">series-x</option>
-            </select>
-          </div>
+      <div class="card">
+        <div class="card-head">
+          <h3>Command</h3>
+          <span class="hint">What the launcher will run — it follows the options above.</span>
         </div>
-
-        <div class="row victory-only">
-          <div class="field">
-            <label for="runResolution">Resolution</label>
-            <select id="runResolution">
-              <option value="">Auto — the title decides</option>
-              <option value="1920x1080">1920 × 1080</option>
-              <option value="2560x1440">2560 × 1440</option>
-              <option value="3840x2160">3840 × 2160</option>
-              <option value="custom">Custom…</option>
-            </select>
-          </div>
-          <div class="field grow hidden" id="runOutputWrap">
-            <label for="runOutput">Custom size <em>WxH</em></label>
-            <input id="runOutput" type="text" dir="ltr" placeholder="2560x1440" />
-          </div>
-          <div class="field grow2">
-            <label>Window</label>
-            <label class="check-inline"><input type="checkbox" id="runFullscreen" /> Fullscreen (borderless)</label>
-            <button class="btn ghost small" id="applyFullscreenBtn" style="margin-top:8px">Apply now</button>
-            <p class="hint">Neither layer has a fullscreen switch: the launcher turns the game window into borderless fullscreen once it appears, for VIctory and XCL alike. “Apply now” does it to a window already open and writes what it found to <code>tmp\borderless.log</code>.</p>
-          </div>
-        </div>
-
-        <p class="hint" id="upscalerNote"></p>
 
         <pre class="code" id="runPreview" dir="ltr">—</pre>
 
         <p class="hint hidden" id="xclRunNote">XCL runs the whole game folder with <code>xcl.exe run</code>. Its switches are <code>XCL_*</code> variables in Setup. Borderless fullscreen works here too: the helper watches for the <code>xcl</code> window and the title's own.</p>
-            </div>
+      </div>
 
       <div class="card" id="upscalersCard">
         <div class="card-head">
