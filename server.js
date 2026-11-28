@@ -1555,21 +1555,40 @@ function readmeRequirements(markdown, extra = {}) {
   return items;
 }
 
-function localCloneFor(repoName) {
+// The local clone of a repository, matched by its git remote rather than by
+// folder name: many forks are cloned into a folder called simply "VIctory", so a
+// name match hands DexNom's card the folder of whichever fork was cloned last.
+async function localCloneFor(repoFullName) {
   const root = path.join(ROOT, "projects");
   if (!fs.existsSync(root)) return null;
-  const want = repoName.toLowerCase();
-  for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
-    if (!entry.isDirectory() || entry.name.toLowerCase() !== want) continue;
+  const want = normalizeRepoUrl(`https://github.com/${repoFullName}`);
+  const name = String(repoFullName).split("/")[1]?.toLowerCase() || "";
+  let entries = [];
+  try {
+    entries = fs.readdirSync(root, { withFileTypes: true });
+  } catch {
+    return null;
+  }
+  for (const entry of entries) {
+    if (!entry.isDirectory()) continue;
     const dir = path.join(root, entry.name);
-    if (fs.existsSync(path.join(dir, "README.md"))) return dir;
+    if (!fs.existsSync(path.join(dir, "README.md"))) continue;
+    if (!fs.existsSync(path.join(dir, ".git"))) continue;
+    let remote = "";
+    try {
+      remote = await git(dir, ["remote", "get-url", "origin"]);
+    } catch {
+      remote = "";
+    }
+    if (remote && normalizeRepoUrl(remote) === want) return dir;
+    // A clone with no origin still counts when the folder is named after it.
+    if (!remote && entry.name.toLowerCase() === name) return dir;
   }
   return null;
 }
 
 async function readRequirements(entry, githubRepo) {
-  const name = entry.repo.split("/")[1];
-  const local = localCloneFor(name);
+  const local = await localCloneFor(entry.repo);
   let markdown = "";
   let rustChannel = "";
 
