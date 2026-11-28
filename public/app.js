@@ -670,7 +670,7 @@ function renderProjects(data) {
       const steps = data.milestones
         .map((milestone, i) => `<span class="lstep${project.steps[i] ? " on" : ""}">${esc(milestone.label)}</span>`)
         .join("");
-      const width = Math.round((project.reached / data.milestones.length) * 100);
+      const width = Math.round(project.score ?? 0);
 
       const tags = [`<span class="tag">${esc(project.approach || "Layer")}</span>`];
       if (project.engine === "xcl") tags.push('<span class="tag ok">XCL</span>');
@@ -679,6 +679,7 @@ function renderProjects(data) {
       if (project.gpu?.length) tags.push(`<span class="tag">${esc(project.gpu.join(" · "))}</span>`);
       if (project.verification === "portwatch") tags.push('<span class="tag ok">verified</span>');
       else if (project.verification === "self-reported") tags.push('<span class="tag">self-reported</span>');
+      if (project.nuked) tags.push('<span class="tag danger">taken down</span>');
       if (project.current) tags.push('<span class="tag cur">current</span>');
 
       const metrics = [];
@@ -712,6 +713,8 @@ function renderProjects(data) {
             ${reqs}
           </div>
           <div class="pc-side">
+            <span class="pc-score" title="PortWatch score: how close this is to playing the game, start to finish">${project.score !== null && project.score !== undefined ? `${Math.round(project.score)}%` : "—"}</span>
+            <span class="pc-reached">${esc(project.reachedLabel || "")}</span>
             <span class="pc-stars">★ ${compactNumber(project.stars)}</span>
             <span>pushed ${esc(relTime(project.pushedAt))}</span>
             ${project.commits7d !== null ? `<span>${project.commits7d >= 100 ? "100+" : project.commits7d} commits / 7d</span>` : ""}

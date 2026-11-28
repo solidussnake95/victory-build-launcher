@@ -14,6 +14,7 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { fileURLToPath } from "node:url";
+import { MILESTONES as PW_MILESTONES, scoreEffort, byStars } from "./public/scoring.js";
 
 const pExec = promisify(execFile);
 // Packaged builds run from a read-only app bundle, so the desktop shell points
@@ -1490,14 +1491,12 @@ const PROJECT_REGISTRY = [
   { repo: "xcl-dev/xcl", package: "", profile: "release", features: "", engine: "xcl" }
 ];
 
-const MILESTONES = [
-  { key: "boots", label: "Exe runs" },
-  { key: "loads", label: "First frame" },
-  { key: "menu", label: "Main menu" },
-  { key: "world", label: "In the world" },
-  { key: "playable", label: "Playable" }
-];
-
+// The ladder the site draws, in its own order: Groundwork, Exe runs, First
+// frame, Main menu, In the world, Playable.
+const MILESTONES = PW_MILESTONES.filter((m) => m.key !== "complete").map((m) => ({
+  key: m.key,
+  label: m.label
+}));
 const TRACKER_URL = "https://portwatch-vi.xyz/data/tracker.json";
 // The site is the source of truth, so it is revalidated every minute. It serves
 // an ETag, so an unchanged tracker costs a 304 and no body.
@@ -1681,12 +1680,35 @@ async function loadProjects(force) {
 
   const currentRepo = normalizeRepoUrl(cfg.repoUrl);
 
-  const projects = PROJECT_REGISTRY.map((entry) => {
-    const tracked = tracker?.get(entry.repo.toLowerCase()) || null;
+  // The site is the list. PROJECT_REGISTRY only supplies the build recipe for
+  // the repositories it knows; everything else the tracker publishes is listed
+  // too, so the app shows the same race the site does.
+  const recipes = new Map(PROJECT_REGISTRY.map((entry) => [entry.repo.toLowerCase(), entry]));
+  const repos = new Map();
+  for (const [key, effort] of tracker || new Map()) {
+    if (effort?.repo) repos.set(key, effort.repo);
+  }
+  // A repository the launcher knows but the tracker has not published yet still
+  // appears, so a fork never vanishes from the list.
+  for (const entry of PROJECT_REGISTRY) {
+    const key = entry.repo.toLowerCase();
+    if (!repos.has(key)) repos.set(key, entry.repo);
+  }
+
+  const projects = [...repos.entries()].map(([key, repoName]) => {
+    const entry = recipes.get(key) || { repo: repoName, package: "", profile: "release", features: "" };
+    const tracked = tracker?.get(key) || null;
     const repo = github.get(entry.repo) || null;
     const gta = tracked?.gta || null;
-    const steps = MILESTONES.map((milestone) => Boolean(gta?.[milestone.key]));
+    // The site's own model decides the score and the ladder, so the launcher and
+    // the race cannot disagree about either.
+    const scored = scoreEffort(tracked || {});
+    const steps = MILESTONES.map((milestone) => {
+      if (milestone.key === "groundwork") return scored.groundwork > 0;
+      return Number(gta?.[milestone.key]) >= 1;
+    });
     const isCurrent = normalizeRepoUrl(`https://github.com/${entry.repo}`) === currentRepo;
+    const engine = entry.engine || "victory";
 
     return {
       repo: entry.repo,
@@ -1696,16 +1718,20 @@ async function loadProjects(force) {
       package: entry.package || "",
       profile: entry.profile,
       features: entry.features,
-      engine: entry.engine || "victory",
-      upscalers: entry.engine === "xcl" ? [] : ["fsr4"],
-      nativeUpscaler: entry.engine === "xcl",
+      engine,
+      upscalers: engine === "xcl" ? [] : ["fsr4"],
+      nativeUpscaler: engine === "xcl",
       gpu: tracked?.gpu || [],
       approach: tracked?.approach || "",
       target: tracked?.target || "",
+      tier: tracked?.tier || "",
       verification: tracked?.verification || null,
       summary: tracked?.summary || "",
+      // The number the race shows, 0-100, straight from PortWatch's model.
+      score: scored.score,
+      reached: scored.reached,
+      reachedLabel: scored.reachedLabel,
       steps,
-      reached: steps.filter(Boolean).length,
       story: typeof gta?.story === "number" ? gta.story : null,
       render: typeof gta?.render === "number" ? gta.render : null,
       fps: typeof gta?.fps === "number" ? gta.fps : null,
@@ -1713,17 +1739,25 @@ async function loadProjects(force) {
       stars: repo?.stargazers_count ?? tracked?.stats?.stars ?? null,
       pushedAt: repo?.pushed_at || tracked?.stats?.pushedAt || null,
       commits7d: tracked?.stats?.commits7d ?? null,
-      archived: Boolean(repo?.archived),
+      archived: Boolean(repo?.archived ?? tracked?.stats?.archived),
+      nuked: tracked?.nuked || null,
       current: isCurrent,
       behind: isCurrent ? updateCache.data?.behind ?? null : null
     };
   }).sort(
-    (a, b) => b.reached - a.reached || (b.story || 0) - (a.story || 0) || (b.fps || 0) - (a.fps || 0)
+    // Same order as the race: nuked last, then the site's score, then stars.
+    (a, b) =>
+      Number(Boolean(a.nuked)) - Number(Boolean(b.nuked)) ||
+      b.score - a.score ||
+      byStars({ stats: { stars: a.stars } }, { stats: { stars: b.stars } })
   );
 
+  // Requirements come from a README, which means a network read per project.
+  // Only the ones near the top of the list get that treatment; the rest keep an
+  // empty list instead of delaying the whole page.
   await Promise.all(
-    projects.map(async (project) => {
-      const entry = PROJECT_REGISTRY.find((item) => item.repo === project.repo);
+    projects.slice(0, 12).map(async (project) => {
+      const entry = recipes.get(project.repo.toLowerCase()) || { repo: project.repo };
       try {
         const found = await readRequirements(entry, github.get(project.repo));
         project.requirements = found.requirements;
@@ -1736,6 +1770,13 @@ async function loadProjects(force) {
       }
     })
   );
+  for (const project of projects) {
+    if (!project.requirements) {
+      project.requirements = [];
+      project.localClone = false;
+      project.localClonePath = null;
+    }
+  }
 
   const data = {
     checkedAt: Date.now(),

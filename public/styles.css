@@ -468,6 +468,8 @@ select.suggest { margin-top: 6px; width: 100%; }
 
 .pc-side { display: flex; flex-direction: column; gap: 5px; align-items: flex-start; font-size: 12px; color: var(--muted); }
 .pc-stars { color: #e8dcc0; font-size: 13px; }
+.pc-score { font-size: 26px; font-weight: 700; line-height: 1.1; color: #f2f5f8; }
+.pc-reached { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: #8b97a5; margin-top: -2px; }
 .pc-side .actions { margin-top: 6px; }
 .pc-side a.btn { text-decoration: none; }
 
