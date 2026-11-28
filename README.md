@@ -53,7 +53,7 @@ bun server.js        # أو: node server.js
    (وFSR 3.1 على البطاقات التي لا تدعم FSR 4)، وXCL يشغّل **FSR 4 الخاص
    باللعبة** نفسه. **DLSS غير منفّذ في أي من هذه الطبقات** (لا مسار NGX)؛
    إن أشار مستودع إلى DLSS فسيُعرض اسم المتغيّر الذي يستعمله بدل اختراع مفتاح.
-   وفي تبويب الإعدادات زرّا **Download FSR** و**Download DLSS**: لا يأتي أي ملف
+   وفي قسم **Upscalers** داخل تبويب **Run** زرّا **Download FSR** و**Download DLSS**: لا يأتي أي ملف
    من هذه مع البرنامج — يُجلب من مستودع الشركة الرسمي (AMD GPUOpen وNVIDIA/DLSS)
    عند طلبه فقط، ويُخزن **خارج مجلد المشغّل** في
    `%LOCALAPPDATA%\VictoryLauncher\upscalers\<vendor>` (أو `VICTORY_LAUNCHER_DATA`

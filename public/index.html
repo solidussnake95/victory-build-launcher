@@ -126,9 +126,24 @@
       <div class="panel-head">
         <div>
           <h2>Build</h2>
-          <p>The first build takes a while. Later builds reuse what is already compiled.</p>
+          <p>Press <strong>Start build</strong> — progress and errors stream into the log at the bottom of the window. The first build takes a while; later ones reuse what is already compiled.</p>
         </div>
       </div>
+
+      <div class="card build-hero">
+        <div>
+          <span class="build-hero-label">The selected project</span>
+          <div class="actions">
+            <button class="btn primary large" id="buildBtn">Start build</button>
+            <button class="btn danger" id="stopBtn">Stop</button>
+          </div>
+          <p class="hint">Diagnostic build: the same game with logging and checks on, so a crash can be reported. Switch to Release under <strong>Advanced build options</strong>.</p>
+        </div>
+        <pre class="code" id="buildPreview" dir="ltr">cargo build …</pre>
+      </div>
+
+      <details class="adv" id="buildAdvanced">
+        <summary>Advanced build options — preset, package, features, jobs, toolchain, output file</summary>
 
       <div class="prep">
         <div class="prep-text">
@@ -193,12 +208,6 @@
         </div>
 
         <p class="hint hidden" id="buildNote">XCL builds its whole workspace in release — <code>cargo build --release --workspace</code>. Profile, features and package do not apply.</p>
-        <pre class="code" id="buildPreview" dir="ltr">cargo build …</pre>
-
-        <div class="actions">
-          <button class="btn primary large" id="buildBtn">Start build</button>
-          <button class="btn danger" id="stopBtn">Stop</button>
-        </div>
       </div>
 
       <div class="card">
@@ -219,6 +228,7 @@
 
         <div class="build-grid" id="buildCards"></div>
       </div>
+      </details>
     </section>
 
     <!-- --------------------------------------------------------------- run -->
@@ -276,47 +286,6 @@
         <p class="hint hidden" id="xclConfigNote">XCL needs no config file in the repository: it writes <code>xcl.toml</code> under <code>%LOCALAPPDATA%\XCL\&lt;title&gt;\</code>.</p>
       </div>
 
-      <div class="card">
-        <div class="card-head">
-          <h3>Upscalers</h3>
-          <span class="hint">
-            Not part of this launcher: fetched from the vendor’s own repository on demand and kept outside the launcher folder, in
-            <code dir="ltr">%LOCALAPPDATA%\VictoryLauncher\upscalers</code>.
-          </span>
-        </div>
-
-        <div class="up-row">
-          <div class="up-info">
-            <strong>AMD FSR 4.1.2</strong>
-            <p class="hint">
-              FidelityFX SDK v2.4.0 signed binaries, MIT —
-              <a data-source="fsr" href="https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/tree/v2.4.0/Kits/FidelityFX/signedbin" target="_blank" rel="noreferrer">source</a>.
-              This is the folder VIctory’s <code>-Fsr4K</code> expects.
-            </p>
-            <div class="up-state" id="upFsrState">checking…</div>
-          </div>
-          <button class="btn" id="dlFsrBtn">Download FSR</button>
-        </div>
-
-        <div class="up-row">
-          <div class="up-info">
-            <strong>NVIDIA DLSS</strong>
-            <p class="hint">
-              <code>nvngx_dlss</code>, <code>nvngx_dlssg</code> and <code>nvngx_dlssd</code> from NVIDIA’s RTX DLSS SDK repository —
-              <a data-source="dlss" href="https://github.com/NVIDIA/DLSS/tree/main/lib/Windows_x86_64/rel" target="_blank" rel="noreferrer">source</a>.
-              Proprietary, under NVIDIA’s licence.
-            </p>
-            <div class="up-state" id="upDlssState">checking…</div>
-          </div>
-          <button class="btn" id="dlDlssBtn">Download DLSS</button>
-        </div>
-
-        <p class="hint up-note">
-          No VIctory fork and not XCL implements NGX, so DLSS does not switch on just by having these DLLs. They are here for a
-          project that loads them itself; when a repository mentions DLSS, Run lists the variable names it documents.
-        </p>
-      </div>
-
       <div class="card" id="tomlCard">
         <div class="card-head">
           <h3>Settings file</h3>
@@ -352,6 +321,67 @@
           <button class="btn ghost" id="warmBtn">Warm pipelines</button>
         </div>
       </div>
+
+      <div class="launch-bar">
+        <div class="launch-text">
+          <span class="launch-label">Launch</span>
+          <p class="hint">The folder, executable and options below all apply to this launch. The log is at the bottom of the window.</p>
+        </div>
+        <div class="actions launch-actions">
+          <button class="btn primary launch" id="runBtn">▶ Launch game</button>
+          <button class="btn danger" id="stopRunBtn">Stop</button>
+        </div>
+      </div>
+
+      <details class="adv victory-only" open>
+        <summary>Extra launch options (VIctory switches, FSR, resolution)</summary>
+
+        <div class="switches">
+          <label class="switch"><input type="checkbox" id="runSafe" /><span>Safe mode <em>(-Safe)</em></span></label>
+          <label class="switch"><input type="checkbox" id="runRay" /><span>Ray tracing <em>(-RayTracing)</em></span></label>
+          <label class="switch"><input type="checkbox" id="runTextureStore" data-flag="VICTORY_TEXTURE_STORE" /><span>Texture store between runs</span></label>
+          <label class="switch"><input type="checkbox" id="runKbm" data-flag="VICTORY_KBM_GTA" /><span>GTA V-style keyboard and mouse <em>(F2)</em></span></label>
+        </div>
+
+        <div class="field">
+          <label>Experimental renderer patches</label>
+          <div class="switches">
+            <label class="switch"><input type="checkbox" data-flag="VICTORY_PORT_CONSTANTS" /><span>Constants in place <em>PORT_CONSTANTS</em></span></label>
+            <label class="switch"><input type="checkbox" data-flag="VICTORY_PORT_DESCRIPTORS" /><span>Descriptor tables <em>PORT_DESCRIPTORS</em></span></label>
+            <label class="switch"><input type="checkbox" data-flag="VICTORY_PORT_CBV" /><span>Constant buffers in place <em>PORT_CBV</em></span></label>
+            <label class="switch"><input type="checkbox" data-flag="VICTORY_PORT_GUARD" /><span>Guard lock <em>PORT_GUARD</em></span></label>
+            <label class="switch"><input type="checkbox" data-flag="VICTORY_PORT_JOURNAL" /><span>Journal <em>PORT_JOURNAL</em></span></label>
+          </div>
+        </div>
+
+        <div class="row">
+          <div class="field">
+            <label for="runFsr">FSR 4.1.2 at 4K</label>
+            <select id="runFsr">
+              <option value="">Off</option>
+              <option value="quality">quality</option>
+              <option value="balanced">balanced</option>
+              <option value="performance">performance</option>
+            </select>
+          </div>
+          <div class="field grow">
+            <label for="runFrame">Frame interval in ms</label>
+            <input id="runFrame" type="text" dir="ltr" placeholder="16.667" />
+          </div>
+          <div class="field grow">
+            <label for="runAmbient">Ambient settle</label>
+            <input id="runAmbient" type="text" dir="ltr" placeholder="250,3" />
+          </div>
+          <div class="field">
+            <label for="runDred">DRED diagnostics</label>
+            <select id="runDred">
+              <option value="">Default</option>
+              <option value="light">light</option>
+              <option value="1">1</option>
+            </select>
+          </div>
+        </div>
+      </details>
 
       <div class="card">
         <div class="field">
@@ -423,63 +453,48 @@
 
         <pre class="code" id="runPreview" dir="ltr">—</pre>
 
-        <div class="actions">
-          <button class="btn primary large" id="runBtn">Launch game</button>
-          <button class="btn danger" id="stopRunBtn">Stop</button>
-        </div>
-
         <p class="hint hidden" id="xclRunNote">XCL runs the whole game folder with <code>xcl.exe run</code>. Its switches are <code>XCL_*</code> variables in Setup. Borderless fullscreen works here too: the helper watches for the <code>xcl</code> window and the title's own.</p>
+            </div>
+
+      <div class="card" id="upscalersCard">
+        <div class="card-head">
+          <h3>Upscalers</h3>
+          <span class="hint">
+            Not part of this launcher: fetched from the vendor’s own repository on demand and kept outside the launcher folder, in
+            <code dir="ltr">%LOCALAPPDATA%\VictoryLauncher\upscalers</code>.
+          </span>
+        </div>
+        <div class="up-row">
+          <div class="up-info">
+            <strong>AMD FSR 4.1.2</strong>
+            <p class="hint">
+              FidelityFX SDK v2.4.0 signed binaries, MIT —
+              <a data-source="fsr" href="https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/tree/v2.4.0/Kits/FidelityFX/signedbin" target="_blank" rel="noreferrer">source</a>.
+              This is the folder VIctory’s <code>-Fsr4K</code> expects.
+            </p>
+            <div class="up-state" id="upFsrState">checking…</div>
+          </div>
+          <button class="btn" id="dlFsrBtn">Download FSR</button>
+        </div>
+
+        <div class="up-row">
+          <div class="up-info">
+            <strong>NVIDIA DLSS</strong>
+            <p class="hint">
+              <code>nvngx_dlss</code>, <code>nvngx_dlssg</code> and <code>nvngx_dlssd</code> from NVIDIA’s RTX DLSS SDK repository —
+              <a data-source="dlss" href="https://github.com/NVIDIA/DLSS/tree/main/lib/Windows_x86_64/rel" target="_blank" rel="noreferrer">source</a>.
+              Proprietary, under NVIDIA’s licence.
+            </p>
+            <div class="up-state" id="upDlssState">checking…</div>
+          </div>
+          <button class="btn" id="dlDlssBtn">Download DLSS</button>
+        </div>
+
+        <p class="hint up-note">
+          No VIctory fork and not XCL implements NGX, so DLSS does not switch on just by having these DLLs. They are here for a
+          project that loads them itself; when a repository mentions DLSS, Run lists the variable names it documents.
+        </p>
       </div>
-
-      <details class="adv victory-only">
-        <summary>Extra launch options (VIctory switches, FSR, resolution)</summary>
-
-        <div class="switches">
-          <label class="switch"><input type="checkbox" id="runSafe" /><span>Safe mode <em>(-Safe)</em></span></label>
-          <label class="switch"><input type="checkbox" id="runRay" /><span>Ray tracing <em>(-RayTracing)</em></span></label>
-          <label class="switch"><input type="checkbox" id="runTextureStore" data-flag="VICTORY_TEXTURE_STORE" /><span>Texture store between runs</span></label>
-          <label class="switch"><input type="checkbox" id="runKbm" data-flag="VICTORY_KBM_GTA" /><span>GTA V-style keyboard and mouse <em>(F2)</em></span></label>
-        </div>
-
-        <div class="field">
-          <label>Experimental renderer patches</label>
-          <div class="switches">
-            <label class="switch"><input type="checkbox" data-flag="VICTORY_PORT_CONSTANTS" /><span>Constants in place <em>PORT_CONSTANTS</em></span></label>
-            <label class="switch"><input type="checkbox" data-flag="VICTORY_PORT_DESCRIPTORS" /><span>Descriptor tables <em>PORT_DESCRIPTORS</em></span></label>
-            <label class="switch"><input type="checkbox" data-flag="VICTORY_PORT_CBV" /><span>Constant buffers in place <em>PORT_CBV</em></span></label>
-            <label class="switch"><input type="checkbox" data-flag="VICTORY_PORT_GUARD" /><span>Guard lock <em>PORT_GUARD</em></span></label>
-            <label class="switch"><input type="checkbox" data-flag="VICTORY_PORT_JOURNAL" /><span>Journal <em>PORT_JOURNAL</em></span></label>
-          </div>
-        </div>
-
-        <div class="row">
-          <div class="field">
-            <label for="runFsr">FSR 4.1.2 at 4K</label>
-            <select id="runFsr">
-              <option value="">Off</option>
-              <option value="quality">quality</option>
-              <option value="balanced">balanced</option>
-              <option value="performance">performance</option>
-            </select>
-          </div>
-          <div class="field grow">
-            <label for="runFrame">Frame interval in ms</label>
-            <input id="runFrame" type="text" dir="ltr" placeholder="16.667" />
-          </div>
-          <div class="field grow">
-            <label for="runAmbient">Ambient settle</label>
-            <input id="runAmbient" type="text" dir="ltr" placeholder="250,3" />
-          </div>
-          <div class="field">
-            <label for="runDred">DRED diagnostics</label>
-            <select id="runDred">
-              <option value="">Default</option>
-              <option value="light">light</option>
-              <option value="1">1</option>
-            </select>
-          </div>
-        </div>
-      </details>
     </section>
 
     <!-- ------------------------------------------------------------ config -->
