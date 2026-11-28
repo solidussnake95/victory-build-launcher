@@ -805,12 +805,9 @@ function startJob({ kind, label, command, cwd, env }) {
     activeJob = job;
 
     if (chained && code === 0) {
-      try {
-        const plan = buildPlan();
-        startJob({ kind: "build", label: "Building the layer", command: plan, cwd: plan.cwd });
-      } catch (err) {
-        pushLine("err", `Could not start the build: ${err.message}`);
-      }
+      startBuild("Building the layer").catch((err) =>
+        pushLine("err", `Could not start the build: ${err.message}`)
+      );
     }
   };
 
@@ -1026,6 +1023,39 @@ function buildPlan() {
     display: `cargo ${args.join(" ")}`,
     cwd: cfg.repoDir
   };
+}
+
+// Some forks (DexNom's VIctory) do not ship the BCPack format tables: git
+// ignores crates/victory-formats/src/bcpack-tables.bin, and the build stops on
+// `include_bytes!` until Initialize-FormatTables.ps1 has put a verified copy in
+// place. Run it once per checkout, before cargo, when the file is missing.
+async function prepareFormatTables(dir) {
+  const bin = path.join(dir, "crates", "victory-formats", "src", "bcpack-tables.bin");
+  const script = path.join(dir, "Initialize-FormatTables.ps1");
+  if (fs.existsSync(bin) || !fs.existsSync(script)) return;
+  pushLine("system", "This checkout has no BCPack format tables — the repository ignores the .bin. Running Initialize-FormatTables.ps1…");
+  try {
+    const { stdout, stderr } = await pExec(
+      "powershell.exe",
+      ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script],
+      { cwd: dir, windowsHide: true, timeout: 120000, maxBuffer: 4 << 20 }
+    );
+    for (const line of `${stdout || ""}${stderr || ""}`.split(/\r?\n/)) {
+      const text = line.trim();
+      if (text) pushLine(/error/i.test(text) ? "err" : "out", text);
+    }
+  } catch (err) {
+    pushLine("err", `Initialize-FormatTables.ps1 failed: ${err.message}`);
+  }
+  if (!fs.existsSync(bin)) {
+    pushLine("err", "The BCPack format tables are still missing; the build will fail on victory-formats.");
+  }
+}
+
+async function startBuild(label) {
+  await prepareFormatTables(cfg.repoDir);
+  const plan = buildPlan();
+  return startJob({ kind: "build", label, command: plan, cwd: plan.cwd });
 }
 
 function collectEnv(r) {
@@ -2307,10 +2337,7 @@ const server = createServer(async (req, res) => {
       if (kind === "install-build") {
         const alreadyCloned = fs.existsSync(path.join(cfg.repoDir, ".git"));
         if (alreadyCloned) {
-          const plan = buildPlan();
-          return json(res, 200, {
-            job: startJob({ kind: "build", label: "Building the layer", command: plan, cwd: plan.cwd })
-          });
+          return json(res, 200, { job: await startBuild("Building the layer") });
         }
         if (!cfg.repoUrl) throw new HttpError(400, "Set the repository URL first.");
         if (fs.existsSync(cfg.repoDir) && fs.readdirSync(cfg.repoDir).length) {
@@ -2332,10 +2359,7 @@ const server = createServer(async (req, res) => {
       }
 
       if (kind === "build") {
-        const plan = buildPlan();
-        return json(res, 200, {
-          job: startJob({ kind: "build", label: "Building the layer", command: plan, cwd: plan.cwd })
-        });
+        return json(res, 200, { job: await startBuild("Building the layer") });
       }
 
       if (kind === "config-check") {
