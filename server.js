@@ -2002,11 +2002,21 @@ const server = createServer(async (req, res) => {
       const root = path.resolve(ROOT, "projects");
       if (!dir) throw new HttpError(400, "No copy given.");
       const abs = path.resolve(dir);
-      if (!abs.toLowerCase().startsWith(root.toLowerCase() + path.sep)) {
-        throw new HttpError(400, `Only clones inside ${root} can be removed from here.`);
+      const registered = (cfg.extraCopies || []).some((item) => path.resolve(item).toLowerCase() === abs.toLowerCase());
+      // Anything the launcher cloned lives under projects\. A copy the user
+      // registered by hand can live anywhere, so it is removable too.
+      if (!abs.toLowerCase().startsWith(root.toLowerCase() + path.sep) && !registered) {
+        throw new HttpError(400, `Only clones inside ${root}, or copies you registered, can be removed from here.`);
       }
-      if (!fs.existsSync(abs)) throw new HttpError(404, `Not found: ${abs}`);
-      if (!fs.existsSync(path.join(abs, ".git"))) throw new HttpError(400, "That folder is not a git clone.");
+      if (!fs.existsSync(abs)) {
+        // The folder is already gone: drop it from the list instead of failing.
+        cfg.extraCopies = (cfg.extraCopies || []).filter((item) => path.resolve(item).toLowerCase() !== abs.toLowerCase());
+        saveConfig();
+        return json(res, 200, { removed: abs, copies: await installedCopies() });
+      }
+      if (!fs.existsSync(path.join(abs, ".git")) && !registered) {
+        throw new HttpError(400, "That folder is not a git clone.");
+      }
       if (activeJob && !activeJob.done) throw new HttpError(409, "A job is running — stop it before removing a copy.");
       if (cfg.repoDir && path.resolve(cfg.repoDir).toLowerCase() === abs.toLowerCase()) {
         throw new HttpError(409, "This is the copy in use. Switch to another copy first, then remove it.");
@@ -2014,8 +2024,19 @@ const server = createServer(async (req, res) => {
       try {
         await fs.promises.rm(abs, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
       } catch (err) {
-        throw new HttpError(500, `Could not remove ${abs}: ${err.message}`);
+        // Windows keeps handles on target\ while a build or a game is running,
+        // and rm() gives up on EBUSY/EPERM. rmdir /s /q clears more of them.
+        const retry = await pExec("cmd.exe", ["/c", "rmdir", "/s", "/q", abs], { windowsHide: true }).catch(() => null);
+        if (fs.existsSync(abs)) {
+          throw new HttpError(
+            500,
+            `Could not remove ${abs}: ${err.message}. Close anything using it (a running game, a build, an editor) and try again.`
+          );
+        }
+        void retry;
       }
+      cfg.extraCopies = (cfg.extraCopies || []).filter((item) => path.resolve(item).toLowerCase() !== abs.toLowerCase());
+      saveConfig();
       pushLine("system", `removed ${abs}`);
       return json(res, 200, { removed: abs, copies: await installedCopies() });
     }
